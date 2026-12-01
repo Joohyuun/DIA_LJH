@@ -6,6 +6,13 @@
 //    - 반투명 흰색 선으로 유리 느낌의 모래시계 외곽선
 //    - 벽을 '선분 배열(walls)'로 따로 저장 → 다음 단계에서 입자 충돌에 사용
 //    - 위쪽 칸 안에 정지 상태의 모래 입자 600개 (Particle 클래스)
+//
+//  STEP 2 : 중력과 충돌
+//    - applyForce() 로 매 프레임 아래 방향 중력(0, 0.15) 적용
+//    - 공기 저항(0.98)으로 속도 감쇠
+//    - 벽 선분 충돌 → 안쪽으로 밀어내고 벽에 닿은 속도 성분만 제거(미끄러짐)
+//    - 바닥에 닿으면 멈춰서 쌓임
+//    - 공간 격자(spatial grid)로 근처 입자끼리만 밀어내는 충돌 처리
 // ============================================================
 
 
@@ -29,6 +36,17 @@ const HG = {
 
 const SAND_COUNT = 600;                            // 모래 입자 개수
 const SAND_BASE  = { r: 216, g: 178, b: 120 };     // 따뜻한 모래색 기준값
+
+
+// ------------------------------------------------------------
+// 1-B. [2단계] 물리 상수
+// ------------------------------------------------------------
+const GRAVITY    = new p5.Vector(0, 0.15);  // 아래 방향 중력 (매 프레임 가속도에 더해짐)
+const DRAG       = 0.98;                    // 공기 저항(감쇠) — 속도에 매 프레임 곱한다
+const MAX_SPEED  = 5.0;                     // 최고 속도 제한 (한 프레임에 벽을 뚫지 않도록)
+const GRID_CELL  = 6;                       // 공간 격자 한 칸의 크기(px). 입자 지름보다 조금 크게
+
+let grid = new Map();                       // 공간 격자: "ix,iy" → 입자 인덱스 배열
 
 
 // ------------------------------------------------------------
@@ -63,13 +81,27 @@ function draw() {
   // (1) 배경
   image(bgLayer, 0, 0);
 
-  // (2) 모래 입자 — 유리 뒤에 깔리는 느낌을 위해 외곽선보다 먼저 그린다
-  for (const p of particles) {
-    p.update();
-    p.display();
-  }
+  // [2단계] 입자끼리 겹치는지 검사하기 위해 근처 입자를 격자에 담아 둔다
+  buildSpatialGrid();
 
-  // (3) 유리 외곽선
+  // (2) 모래 입자 — 물리 갱신
+  //     update() → 입자끼리 충돌 → 벽/바닥 보정 순으로 처리하고,
+  //     마지막에 벽 보정을 두어 어떤 경우에도 입자가 유리 밖으로 나가지 않게 한다.
+  for (const p of particles) p.update();
+
+  // [2단계] 입자끼리 겹치면 서로 밀어낸다 (근처 입자만 검사)
+  resolveParticleCollisions();
+
+  // [2단계] 벽에 닿으면 안쪽으로 밀어내고, 벽 방향으로는 미끄러지게 한다
+  resolveWalls();
+
+  // [2단계] 바닥에 닿으면 멈춰서 쌓이게 한다
+  resolveFloor();
+
+  // (3) 모래 입자 — 그리기 (유리 뒤에 깔리는 느낌을 위해 외곽선보다 먼저)
+  for (const p of particles) p.display();
+
+  // (4) 유리 외곽선
   drawGlass();
 }
 
@@ -222,17 +254,275 @@ class Particle {
     return color(r, g, b, 235);
   }
 
-  // 1단계에서는 움직이지 않는다.
-  // 2단계에서 이 자리에 중력 / 충돌 처리가 들어간다.
+  // ----------------------------------------------------------
+  // [2단계] 힘을 가속도에 누적한다 (질량을 1로 보므로 F = a)
+  //          force 벡터는 복사해서 더하므로 원본은 변하지 않는다.
+  // ----------------------------------------------------------
+  applyForce(force) {
+    this.acceleration.add(force);
+  }
+
+  // ----------------------------------------------------------
+  // [2단계] 중력 → 속도 → 감쇠 → 위치 순으로 적분한다
+  // ----------------------------------------------------------
   update() {
-    // this.velocity.add(this.acceleration);
-    // this.position.add(this.velocity);
-    // this.acceleration.mult(0);
+    // (1) 매 프레임 아래 방향 중력
+    this.applyForce(GRAVITY);
+
+    // (2) 가속도를 속도에 반영
+    this.velocity.add(this.acceleration);
+
+    // (3) 공기 저항 — 속도에 0.98을 곱해 서서히 감쇠시킨다
+    this.velocity.mult(DRAG);
+
+    // (4) 너무 빨라지면 벽을 뚫고 지나갈 수 있으므로 속도를 제한
+    if (this.velocity.magSq() > MAX_SPEED * MAX_SPEED) {
+      this.velocity.setMag(MAX_SPEED);
+    }
+
+    // (5) 위치 이동
+    this.position.add(this.velocity);
+
+    // (6) 다음 프레임을 위해 가속도 초기화
+    this.acceleration.mult(0);
   }
 
   display() {
     noStroke();
     fill(this.tint);
     circle(this.position.x, this.position.y, this.diameter);
+  }
+}
+
+
+// ============================================================
+//  [2단계] 물리 처리
+// ============================================================
+
+// ------------------------------------------------------------
+// 10. 공간 격자 구성
+// ------------------------------------------------------------
+// 화면을 GRID_CELL 크기의 칸으로 나누고, 입자를 자기 칸에 담아 둔다.
+// 충돌 검사할 때 이웃 몇 칸만 보면 되므로 600개를 전부 비교하지 않아도 된다.
+function cellKey(ix, iy) {
+  return ix + ',' + iy;
+}
+
+function buildSpatialGrid() {
+  grid.clear();
+
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    const key = cellKey(
+      Math.floor(p.position.x / GRID_CELL),
+      Math.floor(p.position.y / GRID_CELL)
+    );
+
+    let bucket = grid.get(key);
+    if (!bucket) {
+      bucket = [];
+      grid.set(key, bucket);
+    }
+    bucket.push(i);
+  }
+}
+
+
+// ------------------------------------------------------------
+// 11. 입자끼리의 충돌
+// ------------------------------------------------------------
+// 같은 칸 + 이웃 4칸(오른쪽, 왼쪽아래, 아래, 오른쪽아래)만 검사해서
+// 모든 입자 쌍을 정확히 한 번씩만 처리한다.
+function resolveParticleCollisions() {
+  const neighbors = [[1, 0], [-1, 1], [0, 1], [1, 1]];
+
+  for (const [key, bucket] of grid) {
+    const comma = key.indexOf(',');
+    const ix = Number(key.slice(0, comma));
+    const iy = Number(key.slice(comma + 1));
+
+    // (a) 같은 칸 안의 입자끼리
+    for (let a = 0; a < bucket.length; a++) {
+      for (let b = a + 1; b < bucket.length; b++) {
+        collidePair(bucket[a], bucket[b]);
+      }
+    }
+
+    // (b) 이웃 칸의 입자와
+    for (const [dx, dy] of neighbors) {
+      const other = grid.get(cellKey(ix + dx, iy + dy));
+      if (!other) continue;
+      for (const i of bucket) {
+        for (const j of other) collidePair(i, j);
+      }
+    }
+  }
+}
+
+
+// 두 입자가 겹쳐 있으면 위치를 살짝 밀어내고,
+// 서로 파고드는 속도와 접선 방향 미끄러짐을 줄인다.
+function collidePair(i, j) {
+  const a = particles[i];
+  const b = particles[j];
+
+  const minDist = (a.diameter + b.diameter) * 0.5;   // 두 반지름의 합
+
+  let dx = b.position.x - a.position.x;
+  let dy = b.position.y - a.position.y;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= minDist * minDist) return;               // 닿지 않았으면 무시
+
+  let d = Math.sqrt(d2);
+  if (d < 0.0001) {                                  // 완전히 겹친 예외 상황
+    dx = random(-1, 1);
+    dy = random(-1, 1);
+    d = Math.hypot(dx, dy) || 1;
+  }
+
+  const nx = dx / d;          // 충돌 법선 (a → b)
+  const ny = dy / d;
+  const overlap = minDist - d;
+
+  // (1) 위치 보정 — 겹친 만큼 서로 반대 방향으로 살짝 민다.
+  //     0.4씩(합 0.8)만 보정해 급격한 튕김을 막는다.
+  const corr = overlap * 0.4;
+  a.position.x -= nx * corr;
+  a.position.y -= ny * corr;
+  b.position.x += nx * corr;
+  b.position.y += ny * corr;
+
+  // (2) 법선 방향 상대 속도 제거 — 서로 파고들지 않게 한다 (살짝 반발)
+  const vn = (b.velocity.x - a.velocity.x) * nx + (b.velocity.y - a.velocity.y) * ny;
+  if (vn < 0) {
+    const imp = vn * 0.5 * 0.9;
+    a.velocity.x += nx * imp;
+    a.velocity.y += ny * imp;
+    b.velocity.x -= nx * imp;
+    b.velocity.y -= ny * imp;
+  }
+
+  // (3) 접선 방향 마찰 — 쌓인 모래가 흘러내리지 않도록 미끄러짐을 줄인다
+  const tx = -ny;
+  const ty = nx;
+  const vt = (b.velocity.x - a.velocity.x) * tx + (b.velocity.y - a.velocity.y) * ty;
+  const fric = vt * 0.06;
+  a.velocity.x += tx * fric;
+  a.velocity.y += ty * fric;
+  b.velocity.x -= tx * fric;
+  b.velocity.y -= ty * fric;
+}
+
+
+// ------------------------------------------------------------
+// 12. 벽 충돌
+// ------------------------------------------------------------
+// 각 벽 선분에 대해 '안쪽 방향' 노멀을 구하고,
+// 입자가 벽에 닿거나 뚫고 나갔으면 안쪽으로 밀어낸다.
+// 속도는 벽으로 파고드는 성분만 제거하므로 벽을 따라 미끄러진다.
+function resolveWalls() {
+  // (a) 벽마다 안쪽 방향 단위 노멀을 미리 계산
+  //     모든 벽은 가운데 축(x = HG.cx)을 기준으로 안쪽이 결정된다.
+  const normals = [];
+  for (const w of walls) {
+    const dx = w.b.x - w.a.x;
+    const dy = w.b.y - w.a.y;
+    const len = Math.hypot(dx, dy) || 1;
+
+    let nx = -dy / len;
+    let ny = dx / len;
+
+    const midX = (w.a.x + w.b.x) * 0.5;
+    if ((midX < HG.cx && nx < 0) || (midX > HG.cx && nx > 0)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    normals.push({ nx, ny });
+  }
+
+  // (b) 입자마다 가장 가까운 벽 지점을 찾아 보정
+  for (const p of particles) {
+    const limit = p.diameter * 0.5 + 0.5;   // 벽과 유지해야 하는 최소 간격
+
+    for (let k = 0; k < walls.length; k++) {
+      const w = walls[k];
+      const n = normals[k];
+
+      const ax = w.a.x;
+      const ay = w.a.y;
+      const dx = w.b.x - ax;
+      const dy = w.b.y - ay;
+      const lenSq = dx * dx + dy * dy || 1;
+
+      // 선분 위에서 입자와 가장 가까운 점의 위치 비율 t
+      let t = ((p.position.x - ax) * dx + (p.position.y - ay) * dy) / lenSq;
+      const isInterior = t > 0 && t < 1;      // 선분 '안쪽'에 수직으로 떨어지는가
+      t = constrain(t, 0, 1);
+
+      const qx = ax + dx * t;                 // 선분 위의 가장 가까운 점
+      const qy = ay + dy * t;
+
+      if (isInterior) {
+        // 벽의 안쪽 방향 거리. 음수면 벽을 뚫고 바깥으로 나간 상태다.
+        const dist = (p.position.x - qx) * n.nx + (p.position.y - qy) * n.ny;
+
+        if (dist < limit) {
+          const push = limit - dist;
+          p.position.x += n.nx * push;
+          p.position.y += n.ny * push;
+
+          // 벽으로 향하는 속도 성분만 제거 → 나머지는 벽을 따라 흐른다
+          const vn = p.velocity.x * n.nx + p.velocity.y * n.ny;
+          if (vn < 0) {
+            p.velocity.x -= n.nx * vn;
+            p.velocity.y -= n.ny * vn;
+          }
+
+          // 유리에 닿은 마찰 — 미끄러지는 속도를 조금씩 줄인다
+          p.velocity.mult(0.9);
+        }
+      } else {
+        // 목 모서리·바닥 모서리처럼 선분 끝 근처: 모서리에서 바깥으로 밀어낸다
+        const ex = p.position.x - qx;
+        const ey = p.position.y - qy;
+        const d = Math.hypot(ex, ey);
+
+        if (d < limit && d > 0.0001) {
+          const ux = ex / d;
+          const uy = ey / d;
+          const push = limit - d;
+          p.position.x += ux * push;
+          p.position.y += uy * push;
+
+          const vn = p.velocity.x * ux + p.velocity.y * uy;
+          if (vn < 0) {
+            p.velocity.x -= ux * vn;
+            p.velocity.y -= uy * vn;
+          }
+        }
+      }
+    }
+  }
+}
+
+
+// ------------------------------------------------------------
+// 13. 바닥 충돌
+// ------------------------------------------------------------
+// 아래쪽 유리 바닥(y = HG.bottomY)에 닿으면 그 위에 멈춰 서서 쌓인다.
+function resolveFloor() {
+  const floorY = HG.bottomY;
+
+  for (const p of particles) {
+    const limit = floorY - p.diameter * 0.5;
+
+    if (p.position.y > limit) {
+      p.position.y = limit;                 // 바닥 위로 올려 놓는다
+
+      if (p.velocity.y > 0) {
+        p.velocity.y = 0;                   // 떨어지던 속도를 없애 멈춘다
+      }
+      p.velocity.x *= 0.85;                 // 바닥 마찰
+    }
   }
 }
