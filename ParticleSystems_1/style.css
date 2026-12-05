@@ -1,4 +1,4 @@
-/* 페이지 전체 기본 설정 */
+﻿/* 페이지 전체 기본 설정 */
 html, body {
   margin: 0;
   padding: 0;
@@ -12,6 +12,7 @@ body {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  font-family: sans-serif;
 }
 
 /* 캔버스를 블록 요소로 표시 (아래쪽 작은 여백 제거) */

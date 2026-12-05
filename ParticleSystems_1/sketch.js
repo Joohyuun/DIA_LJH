@@ -1,9 +1,9 @@
-// =====================================================
+﻿// =====================================================
 // sketch.js
 // 프로그램의 시작점입니다.
 // - setup(): 처음 한 번 실행
 // - draw(): 1초에 여러 번 계속 반복 실행
-// - mousePressed(): 마우스를 클릭했을 때 실행
+// - keyPressed(): 키보드를 눌렀을 때 실행
 // =====================================================
 
 // 모래시계를 담아 둘 변수
@@ -32,7 +32,14 @@ function draw() {
   // 배경색 (어두운 남색 계열)
   background(30, 32, 40);
 
-  // 모래를 움직이고(또는 멈추고), 화면에 그리기
+  // 마우스를 누르고 있고, 마우스가 캔버스 안에 있으면
+  // 모래를 손으로 만진 것처럼 밀어 냅니다
+  if (mouseIsPressed && mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height) {
+    hourglass.touchSand(mouseX, mouseY);
+    drawTouchCursor(mouseX, mouseY); // 마우스 위치에 작은 원 표시
+  }
+
+  // 모래를 움직이고, 화면에 그리기
   hourglass.run();
 
   // 모래시계 유리 외곽선 그리기
@@ -42,13 +49,12 @@ function draw() {
   drawMessage();
 }
 
-// 마우스를 클릭하면 실행되는 함수
-function mousePressed() {
-  // 캔버스(모래시계 그림) 안을 클릭했을 때만 작동하게 하기
-  // (리셋 버튼을 눌렀을 때는 시간이 켜졌다 꺼졌다 하지 않도록)
-  if (mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height) {
-    // 시간이 흐르는 상태를 켜기/끄기
+// 키보드를 눌렀을 때 실행되는 함수
+function keyPressed() {
+  // 스페이스바를 누르면 시간이 흐르기 시작 / 멈춤
+  if (key === ' ') {
     hourglass.toggleFlow();
+    return false; // 스페이스바를 눌렀을 때 페이지가 스크롤되지 않게 막기
   }
 }
 
@@ -57,21 +63,29 @@ function resetHourglass() {
   hourglass.reset();
 }
 
+// 마우스로 모래를 만질 때 보여주는 작은 원
+function drawTouchCursor(x, y) {
+  noFill();
+  stroke(255, 255, 255, 120);
+  strokeWeight(2);
+  circle(x, y, 50); // touchSand()의 범위와 같은 크기
+}
+
 // 화면에 안내 문구를 쓰는 함수
 function drawMessage() {
   noStroke();
-  fill(255, 255, 255, 180);
+  fill(255, 255, 255, 190);
   textAlign(CENTER, CENTER);
   textSize(16);
 
   if (hourglass.isFlowing) {
-    text("시간이 흐르는 중... (클릭하면 멈춤)", width / 2, 40);
+    text('시간이 흐르는 중... (스페이스바: 멈춤)', width / 2, 36);
   } else {
-    text("클릭하면 시간이 흐릅니다", width / 2, 40);
+    text('스페이스바를 누르면 시간이 흐릅니다', width / 2, 36);
   }
 
   // 작은 설명
-  fill(255, 255, 255, 110);
+  fill(255, 255, 255, 120);
   textSize(13);
-  text("모래 알갱이들이 파티클(입자)로 움직입니다", width / 2, 64);
+  text('마우스로 모래를 클릭/드래그하면 만질 수 있어요', width / 2, 60);
 }

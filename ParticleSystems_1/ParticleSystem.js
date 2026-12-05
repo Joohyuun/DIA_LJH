@@ -1,9 +1,10 @@
-// =====================================================
+﻿// =====================================================
 // ParticleSystem.js
 // 모래 알갱이 "여러 개"를 모아서 관리하는 파일입니다.
 // - 모래를 만들고
 // - 중력을 주고
 // - 벽/바닥/다른 모래와 부딪히게 하고
+// - 마우스로 만졌을 때 밀어 내고
 // - 모래시계 그림도 그립니다.
 // =====================================================
 
@@ -57,7 +58,7 @@ class ParticleSystem {
     }
   }
 
-  // 클릭했을 때 시간 흐름을 켜고 끄는 함수
+  // 스페이스바를 눌렀을 때 시간 흐름을 켜고 끄는 함수
   toggleFlow() {
     this.isFlowing = !this.isFlowing;
   }
@@ -83,23 +84,50 @@ class ParticleSystem {
     return lerp(this.neckHalfWidth, this.topHalfWidth, amount);
   }
 
+  // 마우스로 모래를 만지는 함수
+  // 마우스 가까이에 있는 모래 알갱이를 바깥쪽으로 살짝 밀어 냅니다.
+  touchSand(mx, my) {
+    let touchRadius = 25; // 마우스 주변에서 모래가 반응하는 범위
+
+    for (let p of this.particles) {
+      // 마우스와 모래 알갱이 사이의 거리 계산
+      let dx = p.position.x - mx;
+      let dy = p.position.y - my;
+      let distance = sqrt(dx * dx + dy * dy);
+
+      // 마우스에 충분히 가까운 모래만 밀기
+      if (distance < touchRadius && distance > 0) {
+        // 마우스에서 멀어지는 방향으로 힘 만들기
+        let pushX = (dx / distance) * 0.6;
+        let pushY = (dy / distance) * 0.6;
+
+        // 가까울수록 더 세게 밀리게 하기
+        let strength = 1 - distance / touchRadius;
+        p.applyForce(createVector(pushX * strength, pushY * strength));
+      }
+    }
+  }
+
   // 모래 전체를 한 번 실행하는 함수 (매 프레임 호출됨)
   run() {
-    // 시간이 흐르는 중일 때만 물리 계산(움직임)을 합니다
-    if (this.isFlowing) {
-      for (let p of this.particles) {
-        p.applyForce(this.gravity); // 중력 주기
-        p.update();                 // 위치 움직이기
+    // 모든 모래 알갱이에 대해 움직임 계산
+    for (let p of this.particles) {
+      // 시간이 흐를 때만(스페이스바로 켰을 때만) 중력을 줍니다
+      if (this.isFlowing) {
+        p.applyForce(this.gravity);
       }
 
-      // 서로 겹치면 살짝 밀어내기 (모래가 쌓이게 보이도록)
-      this.separateParticles();
-
-      // 벽과 바닥에 닿으면 안으로 밀어내기
-      this.keepInsideGlass();
+      // 위치 업데이트 (중력, 마우스로 민 힘 등이 여기서 반영됩니다)
+      p.update();
     }
 
-    // 움직이든 멈추든, 모래는 화면에 그려 줍니다
+    // 서로 겹치면 살짝 밀어내기 (모래가 쌓이게 보이도록)
+    this.separateParticles();
+
+    // 벽과 바닥에 닿으면 안으로 밀어내기
+    this.keepInsideGlass();
+
+    // 움직임 계산이 끝난 뒤, 모래를 화면에 그립니다
     for (let p of this.particles) {
       p.show();
     }
