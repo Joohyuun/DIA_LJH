@@ -1,6 +1,6 @@
 // =====================================================
 // Particle.js
-// 모래 알갱이 "1개"를 describing(설명)하는 파일입니다.
+// 파티클 "1개"를 설명하는 파일입니다.
 // =====================================================
 
 class Particle {
@@ -14,10 +14,10 @@ class Particle {
     // 가속도: 힘을 받으면 속도가 얼마나 바뀌는지
     this.acceleration = createVector(0, 0);
 
-    // 모래 알갱이 크기 (반지름)
+    // 파티클 크기 (반지름)
     this.radius = random(2, 2.8);
 
-    // 모래 색 (조금씩 다르게 해서 자연스럽게 보이게 함)
+    // 파티클 색 (조금씩 다르게 해서 자연스럽게 보이게 함)
     this.color = color(
       random(210, 235),  // 빨강(R)
       random(175, 200),  // 초록(G)
@@ -50,10 +50,10 @@ class Particle {
     this.acceleration.mult(0);
   }
 
-  // 화면에 모래 알갱이를 그리는 함수
+  // 화면에 파티클을 그리는 함수
   show() {
     noStroke();          // 테두리 없음
-    fill(this.color);    // 모래 색으로 채우기
+    fill(this.color);    // 파티클 색으로 채우기
     circle(this.position.x, this.position.y, this.radius * 2);
   }
 }

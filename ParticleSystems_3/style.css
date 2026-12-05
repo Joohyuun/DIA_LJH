@@ -8,7 +8,7 @@ html, body {
 /* 캔버스를 화면 가운데에 놓기 */
 body {
   display: flex;
-  flex-direction: column; /* 캔버스와 버튼을 위아래로 배치 */
+  flex-direction: column; /* 캔버스를 세로로 배치 */
   justify-content: center;
   align-items: center;
   min-height: 100vh;
