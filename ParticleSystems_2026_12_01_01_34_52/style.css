@@ -1,7 +1,21 @@
+/* 페이지 전체 기본 설정 */
 html, body {
   margin: 0;
   padding: 0;
+  background: #1e2028; /* 캔버스 바깥의 어두운 배경 */
 }
+
+/* 캔버스를 화면 가운데에 놓기 */
+body {
+  display: flex;
+  flex-direction: column; /* 캔버스와 버튼을 위아래로 배치 */
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+/* 캔버스를 블록 요소로 표시 (아래쪽 작은 여백 제거) */
 canvas {
   display: block;
+  border-radius: 8px;
 }

@@ -1,15 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
   <head>
-    <script src="p5.js"></script>
-    <link rel="stylesheet" type="text/css" href="style.css">
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>클릭하면 흐르는 모래시계</title>
+
+    <!-- p5.js 라이브러리 (이 폴더에 들어 있는 파일을 사용) -->
+    <script src="p5.js"></script>
+
+    <!-- 화면 스타일 -->
+    <link rel="stylesheet" type="text/css" href="style.css" />
   </head>
   <body>
     <main>
+      <!-- p5.js가 여기에 캔버스를 자동으로 만들어 줍니다 -->
     </main>
+
+    <!-- 파일을 나눠서 불러옵니다. 순서가 중요합니다! -->
+    <!-- 1) 모래 알갱이 1개의 설계도 -->
     <script src="Particle.js"></script>
+    <!-- 2) 모래 알갱이들을 모아서 관리하는 모래시계 시스템 -->
     <script src="ParticleSystem.js"></script>
+    <!-- 3) setup() / draw() 같은 메인 프로그램 -->
     <script src="sketch.js"></script>
   </body>
 </html>
