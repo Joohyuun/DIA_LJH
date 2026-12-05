@@ -1,97 +1,78 @@
 // =====================================================
 // ParticleSystem.js
-// 파티클 "여러 개"를 모아서 관리하는 파일입니다.
-// - 파티클을 만들고
-// - 중력을 주고
-// - 서로 부딪히게 하고
-// - 화면 아래로 나가면 위에서 다시 나타나게 합니다.
+// 먹이 알갱이 "여러 개"를 모아서 관리하는 파일입니다.
+// - 클릭한 자리에 먹이를 사방으로 뿌리고
+// - 먹이를 움직이고 그리고
+// - 물고기가 닿은 먹이는 지우고 점수를 올립니다.
 // =====================================================
 
 class ParticleSystem {
   constructor() {
-    // 파티클들을 담아 둘 배열(목록)
+    // 먹이들을 담아 둘 배열(목록)
     this.particles = [];
 
-    // 중력: 아래 방향으로 당기는 힘
-    // 숫자가 작을수록 천천히 떨어집니다
-    this.gravity = createVector(0, 0.05);
-
-    // 파티클 개수 (숫자를 바꾸면 파티클 양이 달라집니다)
-    this.particleCount = 350;
-
-    // 처음에는 화면 전체에 파티클을 흩뿌려 둡니다
-    this.fillScreen(this.particleCount);
+    // 지금까지 물고기가 먹은 먹이 개수
+    this.eatenCount = 0;
   }
 
-  // 화면 전체에 파티클을 count개 만드는 함수
-  fillScreen(count) {
+  // (x, y) 자리에 먹이를 사방으로 뿌리는 함수
+  spawn(x, y) {
+    // 한 번 클릭할 때 만들 먹이 개수
+    let count = 35;
+
     for (let i = 0; i < count; i++) {
-      let x = random(width);
-      let y = random(height);
-      this.particles.push(new Particle(x, y));
+      // 0 ~ 360도 중 아무 방향이나 하나 고르기
+      let angle = random(TWO_PI);
+
+      // 퍼져 나가는 빠르기 (1 ~ 5 사이)
+      let speed = random(1, 5);
+
+      // 먹이 1개를 만들어서 목록에 넣기
+      this.particles.push(new Particle(x, y, angle, speed));
     }
   }
 
-  // 화면 아래로 빠져나간 파티클을 위쪽에서 다시 시작하는 함수
-  respawn(p) {
-    p.position.x = random(width);
-    p.position.y = random(-60, -10);
-    p.velocity.set(random(-0.5, 0.5), random(0, 0.5));
-    p.acceleration.set(0, 0);
-  }
+  // 먹이 전체를 한 번 실행하는 함수 (매 프레임 호출됨)
+  // fish: 물고기 (먹이를 먹었는지 확인할 때 사용)
+  run(fish) {
+    // 뒤에서부터 하나씩 확인합니다.
+    // (앞에서부터 지우면 목록 순서가 꼬이기 때문입니다)
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      let p = this.particles[i];
 
-  // 파티클 전체를 한 번 실행하는 함수 (매 프레임 호출됨)
-  run() {
-    for (let p of this.particles) {
-      p.applyForce(this.gravity); // 중력 주기
-      p.update();                 // 위치 움직이기
+      p.update(); // 먹이 움직이기
+      p.show();   // 먹이 그리기
 
-      // 화면 아래로 완전히 나가면 위에서 다시 나타나기
-      if (p.position.y - p.radius > height) {
-        this.respawn(p);
+      // 1) 물고기가 닿았으면 먹기
+      if (this.isEaten(p, fish)) {
+        this.particles.splice(i, 1); // 목록에서 지우기
+        this.eatenCount++;           // 점수 1 올리기
+        continue;                    // 지운 먹이는 더 확인하지 않기
       }
 
-      // 좌우로 나가면 반대편에서 들어오기
-      if (p.position.x < -p.radius) {
-        p.position.x = width + p.radius;
-      } else if (p.position.x > width + p.radius) {
-        p.position.x = -p.radius;
+      // 2) 화면 밖으로 멀리 나간 먹이는 지우기
+      if (this.isOutside(p)) {
+        this.particles.splice(i, 1);
       }
-    }
-
-    // 서로 겹치면 살짝 밀어내기
-    this.separateParticles();
-
-    // 파티클을 화면에 그리기
-    for (let p of this.particles) {
-      p.show();
     }
   }
 
-  // 파티클끼리 너무 가까우면 서로 밀어내는 함수
-  separateParticles() {
-    for (let i = 0; i < this.particles.length; i++) {
-      for (let j = i + 1; j < this.particles.length; j++) {
-        let a = this.particles[i];
-        let b = this.particles[j];
+  // 먹이 p를 물고기가 먹었는지 확인하는 함수
+  isEaten(p, fish) {
+    // 먹이와 물고기 가운데 사이의 거리
+    let d = dist(p.position.x, p.position.y, fish.x, fish.y);
 
-        let dx = b.position.x - a.position.x;
-        let dy = b.position.y - a.position.y;
-        let distance = sqrt(dx * dx + dy * dy);
-        let minDistance = a.radius + b.radius;
+    // 물고기 몸통 크기 안에 먹이가 들어오면 먹은 것!
+    return d < fish.size + p.radius;
+  }
 
-        // 두 파티클이 겹쳤을 때만 밀어냅니다
-        if (distance < minDistance && distance > 0) {
-          let push = (minDistance - distance) / 2;
-          let moveX = (dx / distance) * push;
-          let moveY = (dy / distance) * push;
-
-          a.position.x -= moveX;
-          a.position.y -= moveY;
-          b.position.x += moveX;
-          b.position.y += moveY;
-        }
-      }
-    }
+  // 먹이가 화면 밖으로 멀리 나갔는지 확인하는 함수
+  isOutside(p) {
+    return (
+      p.position.x < -20 ||
+      p.position.x > width + 20 ||
+      p.position.y < -20 ||
+      p.position.y > height + 20
+    );
   }
 }
