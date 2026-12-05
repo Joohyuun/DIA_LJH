@@ -18,8 +18,9 @@ class ParticleSystem {
   }
 
   // 로켓 발사하기
-  launch(x, y, angle, col) {
-    this.rockets.push(new Rocket(x, y, angle, col));
+  // speed: 발사 세기 (처음 속도)
+  launch(x, y, angle, speed, col) {
+    this.rockets.push(new Rocket(x, y, angle, speed, col));
   }
 
   // 한 프레임 전체를 실행하는 함수 (draw에서 매번 호출)

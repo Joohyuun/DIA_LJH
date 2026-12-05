@@ -9,13 +9,14 @@
 class Rocket {
   // x, y : 발사 위치
   // angle: 발사 각도 (라디안)
+  // speed: 발사 세기 (처음 속도)
   // col  : 터질 때의 불꽃 색깔
-  constructor(x, y, angle, col) {
+  constructor(x, y, angle, speed, col) {
     this.position = createVector(x, y);
 
-    // 속도 = 각도 방향으로 8만큼
-    // (숫자가 크면 더 멀리 날아가서 화면 밖에서 터질 수 있습니다)
-    this.velocity = createVector(cos(angle) * 8, sin(angle) * 8);
+    // 속도 = 각도 방향으로 speed만큼
+    // (speed가 크면 더 멀리, 더 높이 날아갑니다)
+    this.velocity = createVector(cos(angle) * speed, sin(angle) * speed);
 
     this.acceleration = createVector(0, 0);
     this.col = col;
@@ -41,8 +42,14 @@ class Rocket {
   shouldExplode() {
     // velocity.y가 0 이상이면 올라가다 멈추고
     // 내려오기 시작한 순간입니다. (정상)
-    // age > 180 은 혹시나 터지지 않고 계속 가는 것을 막는 안전장치
-    return this.velocity.y >= 0 || this.age > 180;
+    // 나머지는 화면 밖으로 나가거나 너무 오래 날아가는 것을 막는 안전장치
+    return (
+      this.velocity.y >= 0 ||
+      this.age > 180 ||
+      this.position.x < 0 ||
+      this.position.x > width ||
+      this.position.y < 0
+    );
   }
 
   // 화면에 로켓 그리기
